@@ -1,7 +1,8 @@
 # lazyvim-agent
 
-A Cursor-style AI agent panel for [LazyVim](https://www.lazyvim.org), plus the
-git tools to review what the agent did.
+A Cursor-style AI agent panel for [LazyVim](https://www.lazyvim.org), a
+terminal at the bottom like in VS Code, and the git tools to review what the
+agent did.
 
 **English** · [Русский](README.ru.md)
 
@@ -10,8 +11,8 @@ git tools to review what the agent did.
 
 This is mostly not a new plugin. It is a ready, tested set of
 [lazy.nvim](https://github.com/folke/lazy.nvim) specs that wires three
-existing plugins together with keymaps that don't conflict, plus one small
-module of its own:
+existing plugins together with keymaps that don't conflict, plus a few small
+modules of its own:
 
 - **[claudecode.nvim](https://github.com/coder/claudecode.nvim)**: Claude Code
   in a right split (40% wide). It connects to Neovim the same way the VS Code
@@ -31,6 +32,11 @@ module of its own:
   uncommitted change in one tab, so you can review an agent's work before you
   commit it. Plus file and repo history, an inline blame toggle and treesitter
   highlighting for commit messages and rebase lists.
+- **Terminal panel** (this repo's `lazyvim-agent.terminal`): `<A-t>` opens
+  a terminal at the bottom, the way Cursor and VS Code do. It sits under the
+  editor, so the agent panel keeps its full height, and it holds several
+  terminals as tabs. `<F5>` or the ▶ Run button runs the file you are
+  editing there, like VS Code's Run button.
 
 It sits on top of what LazyVim already has for git: lazygit, gitsigns hunks
 and the Snacks git pickers.
@@ -60,11 +66,12 @@ return {
 
 Restart Neovim. lazy.nvim installs everything on the first start.
 
-To take only one half, import a single file:
+To take only one part, import a single file:
 
 ```lua
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.ai" },  -- agents only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.git" }, -- git only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.ai" },       -- agents only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.git" },      -- git only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- terminal only
 ```
 
 > **Note:** don't enable LazyVim's `ai.sidekick` extra at the same time: its
@@ -102,6 +109,28 @@ asked before it is closed.
 `<C-h>` moves from the agent to your code, `<C-l>` moves back. To scroll or
 copy in the agent window, leave terminal mode with `<C-\><C-n>`; `i` returns
 to typing.
+
+For a shell, press `<A-t>` (Alt+t). A terminal opens at
+the bottom, under the editor only: the agent on the right and the file tree on
+the left keep their full height, as in Cursor. The same key hides the panel
+again, and the shells keep running. The panel's top bar lists its terminals by
+the program running in them: click one to switch to it, middle-click it to
+close it, and use `+`, `▲` and `✕` to add a terminal, maximize the panel or
+hide it. A terminal closes when its shell exits (`exit` or `<C-d>`).
+
+To run the file you are editing, press `<F5>` or click `▶ Run main.py` in the
+panel's top bar, as in VS Code. The file is saved, and its command
+(`python3 main.py`, `node app.js`, …) is typed into the panel's `▶` tab, a
+shell kept for running files: the output shows up there, and if the program
+asks for input, go to the panel (`<C-j>`) and type. The cursor stays in your
+file. While the program runs, the button turns into `■ Stop` (or press
+`<S-F5>`); `<F5>` again restarts it.
+
+Python, JavaScript, TypeScript, Lua, shell scripts, Go, Rust, C, C++, Java,
+Ruby, PHP and Perl run out of the box (HTML opens in the browser; any
+executable script with a `#!` line runs as it is). Python uses the project's
+`.venv` or `uv` when there is one. To add a language or change a command, see
+[Customize](#customize).
 
 ## Keymaps
 
@@ -157,6 +186,26 @@ the editor window, the edited file is not pulled in front of you; you get a
 notification instead. While lazygit runs, or when a burst touches more than 30
 files (a checkout, a formatter), changed buffers are only reloaded.
 
+### Terminal
+
+| Key | Action |
+|---|---|
+| `<A-t>` | open the terminal panel and go there; in the panel: hide it |
+| `2<A-t>` | go to terminal 2 (from normal mode) |
+| `` <C-S-`> `` | new terminal, in a new tab of the panel |
+| `<leader>ft` / `<leader>fT` | the same as `<A-t>` / new terminal |
+| `<F5>` | run the file you are editing, in the panel's `▶` tab |
+| `<S-F5>` | stop it |
+| `<C-PageDown>` / `<C-PageUp>` | next / previous terminal (in the panel) |
+| `<Esc><Esc>` | normal mode, to scroll or copy; `i` returns to typing |
+| `<C-h>` / `<C-j>` / `<C-k>` / `<C-l>` | go to the window on that side |
+| `q` | hide the panel (in normal mode) |
+
+`<leader>ft` and `<leader>fT` replace LazyVim's keys for its own bottom
+terminal; LazyVim's `<C-/>` still opens that one. `` <C-S-`> `` needs a
+terminal emulator that sends it as a key of its own (Ghostty, kitty, Alacritty
+and foot do); `<leader>fT` works everywhere.
+
 ### Git
 
 | Key | Action |
@@ -190,6 +239,19 @@ return {
 
   -- live edits: mark changes, but don't open the edited files
   { "lazyvim-agent", opts = { follow = false } },
+
+  -- terminal panel: 40% of the screen high, across the whole width,
+  -- and ▶ Run uses bun for JavaScript and knows Kotlin scripts
+  {
+    "lazyvim-agent",
+    opts = {
+      terminal = {
+        height = 0.4,
+        full_width = true,
+        run = { javascript = "bun {file}", kotlin = "kotlinc -script {file}" },
+      },
+    },
+  },
 }
 ```
 
@@ -199,6 +261,16 @@ Live edit options and their defaults are at the top of
 `max_file_size` and `max_dirs`. The colors are the `LazyVimAgentAdd`,
 `LazyVimAgentDelete` and `LazyVimAgentHint` highlight groups; by default they
 follow your colorscheme's diff colors.
+
+The terminal panel's options are at the top of
+[`lua/lazyvim-agent/terminal.lua`](lua/lazyvim-agent/terminal.lua): `height`
+(a fraction of the screen or a number of lines), `full_width` and `run`, the
+commands ▶ Run uses by filetype (`{file}`, `{dir}`, `{name}` and `{root}` are
+filled in; `false` turns a filetype off). Its top bar
+uses the `LazyVimAgentTermTab`, `LazyVimAgentTermTabActive`,
+`LazyVimAgentTermFill`, `LazyVimAgentTermButton` and `LazyVimAgentTermRun`
+highlight groups, which
+follow your colorscheme's tab line colors.
 
 The upstream READMEs list every option:
 [claudecode.nvim](https://github.com/coder/claudecode.nvim#advanced-configuration),
@@ -212,7 +284,8 @@ Almost all of the real work is done by
 [folke/sidekick.nvim](https://github.com/folke/sidekick.nvim),
 [sindrets/diffview.nvim](https://github.com/sindrets/diffview.nvim),
 [LazyVim](https://github.com/LazyVim/LazyVim) and its git setup. This repo
-configures them to work together and adds the live-edit view.
+configures them to work together and adds the live-edit view and the terminal
+panel.
 
 ## License
 
