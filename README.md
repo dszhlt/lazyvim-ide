@@ -110,9 +110,9 @@ asked before it is closed.
 copy in the agent window, leave terminal mode with `<C-\><C-n>`; `i` returns
 to typing.
 
-For a shell, press `<A-t>` (Alt+t). A terminal opens at
-the bottom, under the editor only: the agent on the right and the file tree on
-the left keep their full height, as in Cursor. The same key hides the panel
+For a shell, press `<A-t>` (Alt+t). A terminal opens at the bottom, under the
+editor only: the agent on the right and the file tree on the left keep their
+full height, as in Cursor. The same key hides the panel
 again, and the shells keep running. The panel's top bar lists its terminals by
 the program running in them: click one to switch to it, middle-click it to
 close it, and use `+`, `▲` and `✕` to add a terminal, maximize the panel or
@@ -125,6 +125,9 @@ shell kept for running files: the output shows up there, and if the program
 asks for input, go to the panel (`<C-j>`) and type. The cursor stays in your
 file. While the program runs, the button turns into `■ Stop` (or press
 `<S-F5>`); `<F5>` again restarts it.
+
+![main.py run with F5: its output in the terminal panel under the editor](docs/screenshots/terminal-run.png)
+<sub>`<F5>` in main.py: the output is in the panel's ▶ tab, under the editor only, while tab 1 keeps a node server running. The file tree keeps its full height, and the cursor stays in the file.</sub>
 
 Python, JavaScript, TypeScript, Lua, shell scripts, Go, Rust, C, C++, Java,
 Ruby, PHP and Perl run out of the box (HTML opens in the browser; any
