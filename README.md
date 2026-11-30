@@ -35,8 +35,9 @@ modules of its own:
 - **Terminal panel** (this repo's `lazyvim-agent.terminal`): `<A-t>` opens
   a terminal at the bottom, the way Cursor and VS Code do. It sits under the
   editor, so the agent panel keeps its full height, and it holds several
-  terminals as tabs. `<F5>` or the ▶ Run button runs the file you are
-  editing there, like VS Code's Run button.
+  terminals as tabs. `<F5>` or the ▶ button runs your whole project there
+  (`npm run dev`, `cargo run`, its `main.py`…), like F5 in VS Code;
+  `<C-F5>` or ▷ runs just the file you are editing.
 
 It sits on top of what LazyVim already has for git: lazygit, gitsigns hunks
 and the Snacks git pickers.
@@ -118,16 +119,41 @@ the program running in them: click one to switch to it, middle-click it to
 close it, and use `+`, `▲` and `✕` to add a terminal, maximize the panel or
 hide it. A terminal closes when its shell exits (`exit` or `<C-d>`).
 
-To run the file you are editing, press `<F5>` or click `▶ Run main.py` in the
-panel's top bar, as in VS Code. The file is saved, and its command
-(`python3 main.py`, `node app.js`, …) is typed into the panel's `▶` tab, a
-shell kept for running files: the output shows up there, and if the program
-asks for input, go to the panel (`<C-j>`) and type. The cursor stays in your
-file. While the program runs, the button turns into `■ Stop` (or press
-`<S-F5>`); `<F5>` again restarts it.
+To run your project, press `<F5>` or click `▶` in the panel's top bar, as in
+VS Code. It finds the project of the file you are editing by its files,
+looking from the file's folder up to its git repo, and runs it in the
+project's folder:
 
-![main.py run with F5: its output in the terminal panel under the editor](docs/screenshots/terminal-run.png)
-<sub>`<F5>` in main.py: the output is in the panel's ▶ tab, under the editor only, while tab 1 keeps a node server running. The file tree keeps its full height, and the cursor stays in the file.</sub>
+| The project has | `▶` runs |
+| --- | --- |
+| a `Makefile` or `justfile` with a `run` target | `make run`, `just run` |
+| `package.json` | `npm run dev` (or `start`, `serve`); with bun, pnpm or yarn if the project uses them, and `npm install` first if `node_modules` is missing |
+| `deno.json` | `deno task dev` (or `start`) |
+| `Cargo.toml` | `cargo run` |
+| `go.mod` | `go run .`, or `go run ./cmd/<name>` |
+| `manage.py` | `python manage.py runserver` |
+| `pyproject.toml` with `[project.scripts]` | `uv run <script>` |
+| `gradlew`, `bin/rails`, `artisan` | `./gradlew run`, `bin/rails server`, `php artisan serve` |
+| none of those, but a `main.py`, `app.py`, `index.js`, `index.html`… | that file |
+
+Python runs with uv if the project uses it, or with the project's `.venv`.
+The files you changed in the project are saved, and the command is typed into
+the panel's `▶` tab, a shell kept for running things: the output shows up
+there, and if the program asks for input, go to the panel (`<C-j>`) and type.
+The cursor stays in your file. While the program runs, the button turns into
+`■ Stop` (or press `<S-F5>`); `<F5>` again restarts it.
+
+If it guesses wrong, right-click `▶` and type the command your project runs
+with, for example `streamlit run app.py`. It is kept for that project's
+folder; an empty command goes back to guessing. Where there is nothing to
+guess from, `<F5>` asks you for it.
+
+To run just the file you are in (`python3 lib/utils.py`, `node app.js`, …),
+press `<C-F5>` or click `▷ utils.py` next to `▶`. In a folder with no
+project, there is only `▶ Run hello.py`, and `<F5>` runs the file too.
+
+![F5 in forecast.py runs the whole project, main.py, in the terminal panel under the editor](docs/screenshots/terminal-run.png)
+<sub>`<F5>` in forecast.py runs the project (`▶ python main.py`), not just this file (that is `▷ forecast.py`). The output is in the panel's ▶ tab, under the editor only, while tab 1 keeps a node server running. The file tree keeps its full height, and the cursor stays in the file.</sub>
 
 Python, JavaScript, TypeScript, Lua, shell scripts, Go, Rust, C, C++, Java,
 Ruby, PHP and Perl run out of the box (HTML opens in the browser; any
@@ -197,8 +223,9 @@ files (a checkout, a formatter), changed buffers are only reloaded.
 | `2<A-t>` | go to terminal 2 (from normal mode) |
 | `` <C-S-`> `` | new terminal, in a new tab of the panel |
 | `<leader>ft` / `<leader>fT` | the same as `<A-t>` / new terminal |
-| `<F5>` | run the file you are editing, in the panel's `▶` tab |
-| `<S-F5>` | stop it |
+| `<F5>` | run the project, in the panel's `▶` tab (in a folder with no project: the file) |
+| `<C-F5>` | run just the file you are editing |
+| `<S-F5>` | stop the run |
 | `<C-PageDown>` / `<C-PageUp>` | next / previous terminal (in the panel) |
 | `<Esc><Esc>` | normal mode, to scroll or copy; `i` returns to typing |
 | `<C-h>` / `<C-j>` / `<C-k>` / `<C-l>` | go to the window on that side |
@@ -244,7 +271,7 @@ return {
   { "lazyvim-agent", opts = { follow = false } },
 
   -- terminal panel: 40% of the screen high, across the whole width,
-  -- and ▶ Run uses bun for JavaScript and knows Kotlin scripts
+  -- and ▶ runs JavaScript with bun and knows Kotlin scripts
   {
     "lazyvim-agent",
     opts = {
@@ -252,6 +279,7 @@ return {
         height = 0.4,
         full_width = true,
         run = { javascript = "bun {file}", kotlin = "kotlinc -script {file}" },
+        project = { ["package.json"] = "bun run dev" },
       },
     },
   },
@@ -267,9 +295,11 @@ follow your colorscheme's diff colors.
 
 The terminal panel's options are at the top of
 [`lua/lazyvim-agent/terminal.lua`](lua/lazyvim-agent/terminal.lua): `height`
-(a fraction of the screen or a number of lines), `full_width` and `run`, the
-commands ▶ Run uses by filetype (`{file}`, `{dir}`, `{name}` and `{root}` are
-filled in; `false` turns a filetype off). Its top bar
+(a fraction of the screen or a number of lines), `full_width`, `run`, the
+commands that run a file by filetype (`{file}`, `{dir}`, `{name}` and `{root}`
+are filled in; `false` turns a filetype off), and `project`, the commands that
+run a project by a file in its folder (a command or a `function(root)`;
+`false` turns the built-in one off). Its top bar
 uses the `LazyVimAgentTermTab`, `LazyVimAgentTermTabActive`,
 `LazyVimAgentTermFill`, `LazyVimAgentTermButton` and `LazyVimAgentTermRun`
 highlight groups, which

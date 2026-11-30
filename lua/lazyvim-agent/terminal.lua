@@ -8,10 +8,12 @@
 -- right add a terminal, maximize the panel and hide it. A terminal goes away
 -- when its shell exits.
 --
--- ▶ Run in the top bar (or <F5>) runs the file you are editing, like the Run
--- button of VS Code: `python3 main.py`, `node app.js`... is typed into the
--- panel's ▶ tab, a shell kept for that, so the output shows up there and you
--- can type into the program. While it runs, the button is ■ Stop.
+-- ▶ in the top bar (or <F5>) runs the whole project of the file you are
+-- editing, like F5 in VS Code: `npm run dev` for a package.json, `cargo
+-- run`, `go run .`, its main.py... It is typed into the panel's ▶ tab, a
+-- shell kept for that, so the output shows up there and you can type into
+-- the program. ▷ (or <C-F5>) runs just the file you are in. While something
+-- runs, the button is ■ Stop. Right-click ▶ to give a project your command.
 local M = {}
 
 local api = vim.api
@@ -25,11 +27,17 @@ M.opts = {
 	-- false: under the editor only, so side panels (agents, file explorer)
 	-- keep their full height, as in Cursor. true: across the whole width.
 	full_width = false,
-	-- how ▶ Run runs a file, by filetype, on top of the built-in ones: a
+	-- how ▷ (<C-F5>) runs a file, by filetype, on top of the built-in ones: a
 	-- command with {file}, {dir}, {name} (file name without extension) and
 	-- {root}, or a function(file) returning one; false: not runnable.
 	-- run = { python = "python3 -u {file}", javascript = "bun {file}" }
 	run = {},
+	-- how ▶ (<F5>) runs a whole project, on top of the built-in ways
+	-- (package.json scripts, Cargo.toml, go.mod, manage.py, main.py...): by
+	-- a file in the project's folder, a command or a function(root) returning
+	-- one, run in that folder; false: don't look for that file.
+	-- project = { ["package.json"] = "bun run dev", ["streamlit_app.py"] = "streamlit run streamlit_app.py" }
+	project = {},
 }
 
 ---@class lazyvim_agent.terminal.Term
@@ -46,11 +54,11 @@ local cur ---@type integer? buffer of the terminal shown last
 local height ---@type integer? the panel height you left it at
 local closing = false -- this module is closing a panel window
 local timer ---@type uv.uv_timer_t? renames the tabs while the panel is open
-local run_button ---@type fun(): string?, string?, integer? the ▶ Run / ■ Stop button
+local run_buttons ---@type fun(): {[1]: string, [2]: string, [3]: integer}[] ▶ ▷ / ■ Stop: label, highlight, id
 
 local group = api.nvim_create_augroup("lazyvim_agent_terminal", { clear = true })
 local click = "LazyVimAgentTerminalClick" -- winbar click handler (a global function)
-local NEW, MAX, HIDE, RUN, STOP = 1001, 1002, 1003, 1004, 1005 -- winbar button ids; tabs use their index
+local NEW, MAX, HIDE, RUN, STOP, RUN_FILE = 1001, 1002, 1003, 1004, 1005, 1006 -- winbar button ids; tabs use their index
 
 -- ── helpers ───────────────────────────────────────────────────────────────
 
@@ -489,22 +497,30 @@ end
 ---@field name string file name without extension
 ---@field root string
 
+--- How to start Python for the code in `path`: uv when the project uses it,
+--- its virtualenv (the way VS Code picks the interpreter), or the system's.
+---@return string
+local function python(path)
+	if vim.fn.executable("uv") == 1 and vim.fs.root(path, "uv.lock") then
+		return "uv run"
+	end
+	local venv = vim.fs.root(path, { ".venv", "venv" })
+	for _, v in ipairs(venv and { ".venv", "venv" } or {}) do
+		local py = venv .. "/" .. v .. "/bin/python"
+		if vim.fn.executable(py) == 1 then
+			return vim.fn.shellescape(py)
+		end
+	end
+	return vim.fn.executable("python3") == 1 and "python3" or "python"
+end
+
+local open_cmd = vim.fn.has("mac") == 1 and "open" or "xdg-open"
+
 -- how to run a file, by filetype; M.opts.run adds to these and wins
 ---@type table<string, string|fun(f: lazyvim_agent.terminal.File): string?>
 local runners = {
 	python = function(f)
-		if vim.fn.executable("uv") == 1 and vim.fs.root(f.path, "uv.lock") then
-			return "uv run {file}"
-		end
-		-- the project's virtualenv, the way VS Code picks the interpreter
-		local venv = vim.fs.root(f.path, { ".venv", "venv" })
-		for _, v in ipairs(venv and { ".venv", "venv" } or {}) do
-			local py = venv .. "/" .. v .. "/bin/python"
-			if vim.fn.executable(py) == 1 then
-				return vim.fn.shellescape(py) .. " {file}"
-			end
-		end
-		return (vim.fn.executable("python3") == 1 and "python3" or "python") .. " {file}"
+		return python(f.path) .. " {file}"
 	end,
 	javascript = "node {file}",
 	typescript = "node {file}", -- Node 23.6+ runs TypeScript as it is
@@ -525,7 +541,7 @@ local runners = {
 	ruby = "ruby {file}",
 	php = "php {file}",
 	perl = "perl {file}",
-	html = (vim.fn.has("mac") == 1 and "open" or "xdg-open") .. " {file}",
+	html = open_cmd .. " {file}",
 }
 
 local function runner_for(buf, path)
@@ -540,7 +556,7 @@ local function runner_for(buf, path)
 	return r or nil
 end
 
---- The file ▶ Run runs: the one in the editor window.
+--- The file you edit: the one in the editor window.
 ---@return integer? buf, string? path
 local function run_target()
 	local buf = api.nvim_get_current_buf()
@@ -554,7 +570,7 @@ local function run_target()
 	end
 end
 
---- The ▶ tab: a shell kept for running files.
+--- The ▶ tab: a shell kept for running things.
 local function runner()
 	for _, t in ipairs(terms) do
 		if t.runner and api.nvim_buf_is_valid(t.buf) then
@@ -589,35 +605,308 @@ local function command(buf, path, cwd)
 	end))
 end
 
-function run_button()
-	local t = runner()
-	if t and t.busy then
-		return "■ Stop", "LazyVimAgentTermButton", STOP
-	end
-	local buf, path = run_target()
-	if buf and path and runner_for(buf, path) then
-		return "▶ Run " .. vim.fs.basename(path), "LazyVimAgentTermRun", RUN
+-- ── running the whole project ─────────────────────────────────────────────
+
+---@class lazyvim_agent.terminal.Project
+---@field root string the folder it runs in
+---@field cmd string
+---@field label string what ▶ says
+---@field file? string its main file, when that is what runs
+
+---@alias lazyvim_agent.terminal.ProjectRun string|{cmd: string, label?: string, file?: string}
+
+local function exists(dir, name)
+	return uv.fs_stat(dir .. "/" .. name) ~= nil
+end
+
+local function slurp(path)
+	local f = io.open(path)
+	if f then
+		local s = f:read("*a")
+		f:close()
+		return s
 	end
 end
 
---- Run the file you are editing in the ▶ tab of the panel, like VS Code's
---- Run button. It is saved first; a program still running there is stopped.
-function M.run_file()
-	local buf, path = run_target()
-	if not (buf and path) then
-		return vim.notify("Open the file you want to run", vim.log.levels.WARN, { title = "Run" })
+local function json(path)
+	local ok, v = pcall(vim.json.decode, slurp(path) or "", { luanil = { object = true, array = true } })
+	return ok and type(v) == "table" and v or nil
+end
+
+-- `text` has a `run:` target (a Makefile), or a `run *args:` recipe (a justfile)
+local function has_run_target(text)
+	for line in (text or ""):gmatch("[^\n]+") do
+		local rest = line:match("^run([ \t:].*)$")
+		local _, after = (rest or ""):match("^([^:=]*):(.?)")
+		if after and after ~= "=" then -- not `run := value`
+			return true
+		end
 	end
-	if not runner_for(buf, path) then
-		local ft = vim.bo[buf].filetype ~= "" and vim.bo[buf].filetype or "<filetype>"
-		local how = ('opts = { terminal = { run = { %s = "command {file}" } } }'):format(ft)
-		local msg = ("Don't know how to run %s. Tell it how in your config:\n%s"):format(vim.fs.basename(path), how)
-		return vim.notify(msg, vim.log.levels.WARN, { title = "Run" })
+	return false
+end
+
+local function node(dir)
+	local pkg = json(dir .. "/package.json") or {}
+	local scripts = type(pkg.scripts) == "table" and pkg.scripts or {}
+	local pm = type(pkg.packageManager) == "string" and pkg.packageManager:match("^(%a+)@")
+	if not pm then
+		local locks =
+			{ ["bun.lockb"] = "bun", ["bun.lock"] = "bun", ["pnpm-lock.yaml"] = "pnpm", ["yarn.lock"] = "yarn" }
+		local lock = vim.fs.find(
+			{ "bun.lockb", "bun.lock", "pnpm-lock.yaml", "yarn.lock", "package-lock.json" },
+			{ upward = true, path = dir, stop = vim.env.HOME, limit = 1 }
+		)[1]
+		pm = lock and locks[vim.fs.basename(lock)] or "npm"
 	end
-	if vim.bo[buf].modified then
-		pcall(api.nvim_buf_call, buf, function()
-			vim.cmd("silent write")
-		end)
+	local cmd
+	for _, s in ipairs({ "dev", "start", "serve" }) do
+		if scripts[s] then
+			cmd = pm .. " run " .. s
+			break
+		end
 	end
+	if not cmd and type(pkg.main) == "string" and exists(dir, pkg.main) then
+		cmd = "node " .. quote(pkg.main)
+	end
+	if not cmd then
+		return
+	end
+	local deps = type(pkg.dependencies) == "table" and next(pkg.dependencies)
+		or type(pkg.devDependencies) == "table" and next(pkg.devDependencies)
+	if deps and not vim.fs.root(dir, "node_modules") then
+		-- a project you just cloned: its packages first
+		return { cmd = pm .. " install && " .. cmd, label = cmd }
+	end
+	return cmd
+end
+
+local function deno(dir, marker)
+	local cfg = json(dir .. "/" .. marker) or {}
+	for _, s in ipairs({ "dev", "start" }) do
+		if type(cfg.tasks) == "table" and cfg.tasks[s] then
+			return "deno task " .. s
+		end
+	end
+end
+
+local function cargo(dir)
+	local toml = slurp(dir .. "/Cargo.toml") or ""
+	-- a library has nothing to run: its workspace may
+	if
+		exists(dir, "src/main.rs")
+		or exists(dir, "src/bin")
+		or toml:find("%[%[bin%]%]")
+		or toml:find("%[workspace%]")
+	then
+		return "cargo run"
+	end
+end
+
+local function go(dir)
+	if not exists(dir, "main.go") and exists(dir, "cmd") then
+		local cmds = {}
+		for name, kind in vim.fs.dir(dir .. "/cmd") do
+			if kind == "directory" then
+				cmds[#cmds + 1] = name
+			end
+		end
+		table.sort(cmds)
+		if cmds[1] then
+			return "go run ./cmd/" .. quote(cmds[1])
+		end
+	end
+	return "go run ."
+end
+
+-- the first of the [project.scripts] (or Poetry's) a pyproject.toml installs
+local function pyproject(dir)
+	local toml = (slurp(dir .. "/pyproject.toml") or ""):gsub("\r", "")
+	local script
+	for _, header in ipairs({ "%[project%.scripts%]", "%[tool%.poetry%.scripts%]" }) do
+		local body = toml:match(header .. "[^\n]*\n(.-)\n%s*%[") or toml:match(header .. "[^\n]*\n(.*)")
+		script = script
+			or body and body:match('^%s*"?([%w_.-]+)"?%s*=')
+			or body and body:match('\n%s*"?([%w_.-]+)"?%s*=')
+	end
+	if not script then
+		return
+	end
+	if vim.fn.executable("uv") == 1 and exists(dir, "uv.lock") then
+		return "uv run " .. script
+	end
+	for _, v in ipairs({ ".venv", "venv" }) do
+		if vim.fn.executable(dir .. "/" .. v .. "/bin/" .. script) == 1 then
+			return { cmd = v .. "/bin/" .. script, label = script }
+		end
+	end
+	if vim.fn.executable("poetry") == 1 and exists(dir, "poetry.lock") then
+		return "poetry run " .. script
+	end
+end
+
+local function main_py(dir, file)
+	local py = python(dir .. "/" .. file)
+	local label = (py == "uv run" and "uv run " or "python ") .. file
+	return { cmd = py .. " " .. file, label = label, file = dir .. "/" .. file }
+end
+
+local function main_js(dir, file)
+	return { cmd = "node " .. file, label = "node " .. file, file = dir .. "/" .. file }
+end
+
+local function make(dir, file)
+	return has_run_target(slurp(dir .. "/" .. file)) and "make run" or nil
+end
+
+local function just(dir, file)
+	return vim.fn.executable("just") == 1 and has_run_target(slurp(dir .. "/" .. file)) and "just run" or nil
+end
+
+local function django(dir)
+	return { cmd = python(dir .. "/manage.py") .. " manage.py runserver", label = "manage.py runserver" }
+end
+
+local function html(dir)
+	return { cmd = open_cmd .. " index.html", label = "open index.html", file = dir .. "/index.html" }
+end
+
+---@alias lazyvim_agent.terminal.ProjectRunner lazyvim_agent.terminal.ProjectRun|fun(dir: string, file: string): lazyvim_agent.terminal.ProjectRun?
+
+-- How to run a project, by a file in its folder, in the order they are
+-- looked for. M.opts.project adds to these and wins.
+---@type {[1]: string, [2]: lazyvim_agent.terminal.ProjectRunner}[]
+local projects = {
+	{ "Makefile", make }, -- with a `run` target
+	{ "makefile", make },
+	{ "justfile", just },
+	{ "package.json", node },
+	{ "deno.json", deno },
+	{ "deno.jsonc", deno },
+	{ "Cargo.toml", cargo },
+	{ "go.mod", go },
+	{ "manage.py", django },
+	{ "pyproject.toml", pyproject },
+	{ "gradlew", "./gradlew run" },
+	{ "bin/rails", "bin/rails server" },
+	{ "artisan", "php artisan serve" },
+}
+-- a project without those: its main file, if it has one
+---@type {[1]: string, [2]: lazyvim_agent.terminal.ProjectRunner}[]
+local mains = {
+	{ "main.py", main_py },
+	{ "app.py", main_py },
+	{ "__main__.py", main_py },
+	{ "index.js", main_js },
+	{ "main.js", main_js },
+	{ "server.js", main_js },
+	{ "app.js", main_js },
+	{ "index.ts", main_js },
+	{ "main.ts", main_js },
+	{ "index.html", html },
+}
+
+-- the run commands you set for your projects (right-click ▶), by folder
+local saved_path = vim.fn.stdpath("data") .. "/lazyvim-agent/run.json"
+local saved ---@type table<string, string>?
+
+local function saved_commands()
+	saved = saved or json(saved_path) or {}
+	return saved
+end
+
+--- The folders a project of the file in `start` can be in: up to its git
+--- repo, never your home folder.
+local function folders(start)
+	local home = vim.env.HOME and vim.fs.normalize(vim.env.HOME)
+	local top = vim.fs.root(start, ".git")
+	local list = {}
+	for _, dir in ipairs({ start, unpack(vim.iter(vim.fs.parents(start)):totable()) }) do
+		if dir == home then
+			break
+		end
+		list[#list + 1] = dir
+		if dir == top then
+			break
+		end
+	end
+	return list
+end
+
+---@param r? lazyvim_agent.terminal.ProjectRunner|false
+---@return lazyvim_agent.terminal.Project?
+local function resolve(r, dir, marker)
+	if type(r) == "function" then
+		local ok, v = pcall(r, dir, marker)
+		r = ok and v or nil
+	end
+	if type(r) == "string" and r ~= "" then
+		return { root = dir, cmd = r, label = r }
+	elseif type(r) == "table" and type(r.cmd) == "string" then
+		return { root = dir, cmd = r.cmd, label = r.label or r.cmd, file = r.file }
+	end
+end
+
+--- The project the file in folder `start` belongs to, and how to run it.
+---@return lazyvim_agent.terminal.Project?
+local function find_project(start)
+	local dirs = folders(vim.fs.normalize(start))
+	local yours = M.opts.project or {}
+	-- what makes a project first (a main.py of its own under a package.json is
+	-- not the project), then a main file for a folder that has only that
+	for _, dir in ipairs(dirs) do
+		local p = resolve(saved_commands()[dir], dir)
+		for marker, r in pairs(yours) do
+			p = p or r and exists(dir, marker) and resolve(r, dir, marker) or nil
+		end
+		for _, d in ipairs(projects) do
+			p = p or yours[d[1]] == nil and exists(dir, d[1]) and resolve(d[2], dir, d[1]) or nil
+		end
+		if p then
+			return p
+		end
+	end
+	for _, dir in ipairs(dirs) do
+		for _, d in ipairs(mains) do
+			local p = yours[d[1]] == nil and exists(dir, d[1]) and resolve(d[2], dir, d[1]) or nil
+			if p then
+				return p
+			end
+		end
+	end
+end
+
+-- the top bar asks for it on every redraw: look again at most every 2 seconds
+local found = { at = 0 } ---@type {at: integer, start?: string, project?: lazyvim_agent.terminal.Project}
+
+--- The project of the file you edit (or of Neovim's folder).
+---@return lazyvim_agent.terminal.Project?
+local function project()
+	local _, path = run_target()
+	local start = path and vim.fs.dirname(path) or vim.fn.getcwd()
+	if found.start ~= start or uv.now() - found.at > 2000 then
+		found = { at = uv.now(), start = start, project = find_project(start) }
+	end
+	return found.project
+end
+
+--- `dir` as a shell in folder `cwd` reads it.
+local function shell_path(dir, cwd)
+	if cwd and dir:sub(1, #cwd + 1) == cwd .. "/" then
+		return quote(dir:sub(#cwd + 2))
+	elseif cwd and cwd:sub(1, #dir + 1) == dir .. "/" then
+		local _, up = cwd:sub(#dir + 1):gsub("/", "")
+		return ("../"):rep(up):sub(1, -2)
+	end
+	local home = vim.fn.fnamemodify(dir, ":~")
+	return home:sub(1, 2) == "~/" and "~/" .. quote(home:sub(3)) or quote(dir)
+end
+
+-- ── the ▶ tab ─────────────────────────────────────────────────────────────
+
+--- Type a command into the ▶ tab of the panel, which shows up without taking
+--- the cursor. A program still running there is stopped first.
+---@param make fun(cwd: string): string? the command, for a shell in folder `cwd`
+local function run(make)
 	local t = runner() ---@type lazyvim_agent.terminal.Term?
 	if t then
 		open(index(t.buf), false)
@@ -634,8 +923,7 @@ function M.run_file()
 			end)
 		end, 20)
 	end
-	local cwd = t.pid and uv.fs_readlink("/proc/" .. t.pid .. "/cwd") or t.cwd
-	local cmd = command(buf, path, cwd)
+	local cmd = make(t.pid and uv.fs_readlink("/proc/" .. t.pid .. "/cwd") or t.cwd)
 	if not cmd then
 		return
 	end
@@ -663,6 +951,107 @@ function M.run_file()
 	vim.defer_fn(send, 150)
 end
 
+--- Save the files you changed: `buf`, or all of them in folder `dir`.
+local function save(buf, dir)
+	for _, b in ipairs(buf and { buf } or api.nvim_list_bufs()) do
+		local file = api.nvim_buf_get_name(b)
+		local mine = buf or file:sub(1, #dir + 1) == dir .. "/"
+		if mine and vim.bo[b].modified and vim.bo[b].buftype == "" and file ~= "" then
+			pcall(api.nvim_buf_call, b, function()
+				vim.cmd("silent write")
+			end)
+		end
+	end
+end
+
+function run_buttons()
+	local t = runner()
+	if t and t.busy then
+		return { { "■ Stop", "LazyVimAgentTermButton", STOP } }
+	end
+	local buf, path = run_target()
+	local file = buf and path and runner_for(buf, path) and vim.fs.basename(path)
+	local p = project()
+	local buttons = {}
+	if p then
+		local label = vim.fn.strchars(p.label) > 32 and vim.fn.strcharpart(p.label, 0, 31) .. "…" or p.label
+		buttons[#buttons + 1] = { "▶ " .. label, "LazyVimAgentTermRun", RUN }
+	end
+	if file and not (p and p.file == path) then
+		buttons[#buttons + 1] = p and { "▷ " .. file, "LazyVimAgentTermButton", RUN_FILE }
+			or { "▶ Run " .. file, "LazyVimAgentTermRun", RUN_FILE }
+	end
+	return buttons
+end
+
+--- Run the file you are editing in the ▶ tab of the panel, like VS Code's
+--- Run button. It is saved first; a program still running there is stopped.
+function M.run_file()
+	local buf, path = run_target()
+	if not (buf and path) then
+		return vim.notify("Open the file you want to run", vim.log.levels.WARN, { title = "Run" })
+	end
+	if not runner_for(buf, path) then
+		local ft = vim.bo[buf].filetype ~= "" and vim.bo[buf].filetype or "<filetype>"
+		local how = ('opts = { terminal = { run = { %s = "command {file}" } } }'):format(ft)
+		local msg = ("Don't know how to run %s. Tell it how in your config:\n%s"):format(vim.fs.basename(path), how)
+		return vim.notify(msg, vim.log.levels.WARN, { title = "Run" })
+	end
+	save(buf)
+	run(function(cwd)
+		return command(buf, path, cwd)
+	end)
+end
+
+--- Run the whole project of the file you edit, like VS Code's F5: `npm run
+--- dev` for a package.json, `cargo run`, `go run .`, its main.py... in the
+--- project's folder, after saving its files. A folder with no project runs
+--- the file; with nothing to run, it asks you for the command.
+function M.run_project()
+	local p = project()
+	if not p then
+		local buf, path = run_target()
+		if buf and path and runner_for(buf, path) then
+			return M.run_file()
+		end
+		return M.set_project_command(true)
+	end
+	save(nil, p.root)
+	local real = uv.fs_realpath(p.root) or p.root
+	run(function(cwd)
+		return (cwd == real or cwd == p.root) and p.cmd or ("cd %s && %s"):format(shell_path(p.root, cwd), p.cmd)
+	end)
+end
+
+--- The project of the file you edit, and how ▶ runs it.
+---@return lazyvim_agent.terminal.Project?
+function M.project()
+	return project()
+end
+
+--- Tell ▶ how to run this project (right-click ▶): the command is kept for
+--- its folder. An empty one goes back to finding it.
+---@param and_run? boolean run it then
+function M.set_project_command(and_run)
+	local p = project()
+	local dir = p and p.root or root()
+	local prompt = ("Command that runs %s: "):format(vim.fs.basename(dir))
+	vim.ui.input({ prompt = prompt, default = p and p.cmd or "" }, function(input)
+		if input == nil then
+			return
+		end
+		local cmds = saved_commands()
+		cmds[dir] = vim.trim(input) ~= "" and vim.trim(input) or nil
+		vim.fn.mkdir(vim.fs.dirname(saved_path), "p")
+		pcall(vim.fn.writefile, { vim.json.encode(cmds) }, saved_path)
+		found = { at = 0 }
+		vim.cmd.redrawstatus({ bang = true })
+		if and_run and cmds[dir] then
+			M.run_project()
+		end
+	end)
+end
+
 --- Stop what runs in the ▶ tab (Ctrl-C).
 function M.stop_run()
 	local t = runner()
@@ -685,9 +1074,8 @@ function M.winbar()
 		parts[#parts + 1] = item(i, hl, i .. " " .. (t.runner and "▶ " or "") .. (t.name or name(t)))
 	end
 	parts[#parts + 1] = "%#LazyVimAgentTermFill#%="
-	local label, hl, id = run_button()
-	if label then
-		parts[#parts + 1] = item(id, hl, label) .. "%#LazyVimAgentTermFill# "
+	for _, b in ipairs(run_buttons()) do
+		parts[#parts + 1] = item(b[3], b[2], b[1]) .. "%#LazyVimAgentTermFill# "
 	end
 	parts[#parts + 1] = item(NEW, "LazyVimAgentTermButton", "+")
 	parts[#parts + 1] = item(MAX, "LazyVimAgentTermButton", vim.w[win].lazyvim_agent_terminal_max and "▼" or "▲")
@@ -700,8 +1088,12 @@ _G[click] = function(id, _, button)
 	vim.schedule(function()
 		if id == HIDE then
 			return M.hide()
+		elseif (id == RUN or id == RUN_FILE) and button == "r" then
+			return M.set_project_command()
 		elseif id == RUN then
-			return M.run_file() -- the cursor stays where you are, as in VS Code
+			return M.run_project() -- the cursor stays where you are, as in VS Code
+		elseif id == RUN_FILE then
+			return M.run_file()
 		elseif id == STOP then
 			return M.stop_run()
 		elseif id == NEW then
@@ -731,7 +1123,7 @@ local function set_hl()
 	api.nvim_set_hl(0, "LazyVimAgentTermTabActive", { link = "TabLineSel", default = true })
 	api.nvim_set_hl(0, "LazyVimAgentTermFill", { link = "TabLineFill", default = true })
 	api.nvim_set_hl(0, "LazyVimAgentTermButton", { link = "TabLine", default = true })
-	-- ▶ Run: the "ok" color on the bar
+	-- ▶: the "ok" color on the bar
 	local function color(hl_name, attr)
 		local hl = api.nvim_get_hl(0, { name = hl_name, link = false })
 		if hl.reverse then
@@ -762,7 +1154,7 @@ M.setup(ok_opts and type(spec_opts) == "table" and spec_opts.terminal or nil)
 set_hl()
 api.nvim_create_autocmd("ColorScheme", { group = group, callback = set_hl })
 
--- ▶ Run names the file you are in
+-- ▶ and ▷ follow the file you are in
 api.nvim_create_autocmd({ "BufEnter", "BufFilePost", "FileType" }, {
 	group = group,
 	callback = vim.schedule_wrap(function()
