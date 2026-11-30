@@ -339,6 +339,11 @@ end
 --- The program in the foreground of terminal `t`, like VS Code's tab names.
 local function name(t)
 	local fg = foreground(t)
+	-- the command it was started as: `node`, where /proc/…/comm says node-MainThread
+	local exe = fg and (read("/proc/" .. fg .. "/cmdline") or ""):match("^[^%z]+")
+	if exe then
+		return (vim.fs.basename(exe):gsub("^%-", ""))
+	end
 	return fg and read("/proc/" .. fg .. "/comm") or vim.b[t.buf].term_title or vim.fs.basename(vim.o.shell)
 end
 
@@ -376,7 +381,7 @@ end
 ---@return lazyvim_agent.terminal.Term?
 local function open(n, enter)
 	local dir = root()
-	local t = terms[n or index(cur) or 1]
+	local t = terms[n or index(cur) or 1] ---@type lazyvim_agent.terminal.Term?
 	local win = panel()
 	if not win then
 		-- a split needs a buffer: the terminal's, or a placeholder until the shell starts
@@ -613,7 +618,7 @@ function M.run_file()
 			vim.cmd("silent write")
 		end)
 	end
-	local t = runner()
+	local t = runner() ---@type lazyvim_agent.terminal.Term?
 	if t then
 		open(index(t.buf), false)
 	else
