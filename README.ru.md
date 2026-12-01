@@ -41,7 +41,7 @@
 - **IDE** (собственный модуль `lazyvim-agent.ide`): то, чего не хватает
   LazyVim, чтобы работать как VS Code, из его же дополнений (extras),
   подобранных и проверенных вместе: поддержка Python, JavaScript, TypeScript,
-  Go, HTML, CSS и других языков, и отладчик.
+  Go, HTML, CSS и других языков, отладчик и тесты.
 
 Всё это работает поверх того, что для git уже есть в LazyVim: lazygit,
 gitsigns и пикеры Snacks.
@@ -68,7 +68,7 @@ API-ключи не нужны: каждый агент работает чер�
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик, тесты
     { import = "lazyvim-agent.plugins" }, -- агенты, правки вживую, терминал, git
     { import = "plugins" },
   },
@@ -102,6 +102,7 @@ return {
 -- в lua/config/lazy.lua, до { import = "plugins" }
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- только языки
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- только отладчик
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- только тесты
 ```
 
 > **Важно:** не включай одновременно extra LazyVim `ai.sidekick`: его клавиши
@@ -240,6 +241,25 @@ JavaScript и TypeScript, delve для Go.
 | `<leader>de` | значение того, что под курсором (или выделено) |
 | `<leader>du` | показать / спрятать панели отладчика |
 | `<leader>dt` | остановить |
+
+### Тесты
+
+`lazyvim-agent.ide.test`: `test.core` из LazyVim (neotest), как вкладка
+Testing в VS Code. Запускай тест, файл или все тесты прямо из редактора:
+рядом с каждым тестом появится ✓ или ✗, упавшая проверка видна на своей
+строке, а ошибки попадают в список проблем. Работает с pytest, Vitest, Jest и
+`go test` (Vitest и Jest в дополнениях LazyVim нет, они добавлены здесь).
+
+| Клавиша | Что делает |
+| --- | --- |
+| `<leader>tr` | запустить тест под курсором |
+| `<leader>tt` | запустить тесты этого файла |
+| `<leader>tT` | запустить все тесты |
+| `<leader>tl` | повторить последний запуск |
+| `<leader>tw` | следить: перезапускать при каждом сохранении |
+| `<leader>ts` | панель тестов |
+| `<leader>to` | вывод теста под курсором |
+| `<leader>td` | отладить тест под курсором |
 
 ## Клавиши
 

@@ -40,8 +40,8 @@ modules of its own:
   `<C-F5>` or ▷ runs just the file you are editing.
 - **IDE** (this repo's `lazyvim-agent.ide`): what LazyVim needs to work like
   VS Code, from its own extras, chosen and checked to work together: language
-  support for Python, JavaScript, TypeScript, Go, HTML, CSS and more, and a
-  debugger.
+  support for Python, JavaScript, TypeScript, Go, HTML, CSS and more, a
+  debugger and tests.
 
 It sits on top of what LazyVim already has for git: lazygit, gitsigns hunks
 and the Snacks git pickers.
@@ -68,7 +68,7 @@ between LazyVim and your plugins:
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger, tests
     { import = "lazyvim-agent.plugins" }, -- agents, live edits, terminal, git
     { import = "plugins" },
   },
@@ -102,6 +102,7 @@ To take only one part, import a single file:
 -- in lua/config/lazy.lua, before { import = "plugins" }
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- languages only
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- debugger only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- tests only
 ```
 
 > **Note:** don't enable LazyVim's `ai.sidekick` extra at the same time: its
@@ -238,6 +239,25 @@ for Go.
 | `<leader>de` | the value of what is under the cursor (or selected) |
 | `<leader>du` | show / hide the debugger panels |
 | `<leader>dt` | stop |
+
+### Tests
+
+`lazyvim-agent.ide.test`: LazyVim's `test.core` (neotest), like VS Code's
+Testing view. Run a test, a file or all of them from the editor: each test
+gets a ✓ or ✗ next to it, a failed assertion shows up on its line, and the
+failures go to the problems list. It knows pytest, Vitest, Jest and
+`go test` (LazyVim's extras leave out Vitest and Jest; they are added here).
+
+| Key | Does |
+| --- | --- |
+| `<leader>tr` | run the test under the cursor |
+| `<leader>tt` | run the tests in this file |
+| `<leader>tT` | run all the tests |
+| `<leader>tl` | run the last one again |
+| `<leader>tw` | watch: run them again on every save |
+| `<leader>ts` | the tests panel |
+| `<leader>to` | the output of the test under the cursor |
+| `<leader>td` | debug the test under the cursor |
 
 ## Keymaps
 
