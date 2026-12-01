@@ -41,7 +41,8 @@ modules of its own:
 - **IDE** (this repo's `lazyvim-agent.ide`): what LazyVim needs to work like
   VS Code, from its own extras, chosen and checked to work together: language
   support for Python, JavaScript, TypeScript, Go, HTML, CSS and more, a
-  debugger and tests.
+  debugger, tests, an outline, sticky scroll, an HTTP client and a database
+  panel.
 
 It sits on top of what LazyVim already has for git: lazygit, gitsigns hunks
 and the Snacks git pickers.
@@ -68,7 +69,7 @@ between LazyVim and your plugins:
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger, tests
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger, tests, tools
     { import = "lazyvim-agent.plugins" }, -- agents, live edits, terminal, git
     { import = "plugins" },
   },
@@ -103,6 +104,7 @@ To take only one part, import a single file:
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- languages only
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- debugger only
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- tests only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.tools" },        -- tools only
 ```
 
 > **Note:** don't enable LazyVim's `ai.sidekick` extra at the same time: its
@@ -258,6 +260,20 @@ failures go to the problems list. It knows pytest, Vitest, Jest and
 | `<leader>ts` | the tests panel |
 | `<leader>to` | the output of the test under the cursor |
 | `<leader>td` | debug the test under the cursor |
+
+### Tools
+
+`lazyvim-agent.ide.tools`: the rest of what VS Code has at hand.
+
+| What | Key | LazyVim extra |
+| --- | --- | --- |
+| Sticky scroll: the class and function you are in stay at the top as you scroll | `<leader>ut` turns it off / on | `ui.treesitter-context` |
+| Outline: the file's classes and functions in a side panel, to jump to them | `<leader>cs` | `editor.aerial` |
+| Rename with a preview: the new name shows up everywhere as you type it | `<leader>cr` | `editor.inc-rename` |
+| HTTP client, like Postman: write requests in a `.http` file and send them | `<leader>Rs` sends the one under the cursor, `<leader>Rb` opens a scratchpad | `util.rest` |
+| Databases: connect, browse the tables, run queries (PostgreSQL, MySQL, SQLite…) | `<leader>D` | `lang.sql` |
+
+Recent projects were already in LazyVim: `<leader>fp`.
 
 ## Keymaps
 

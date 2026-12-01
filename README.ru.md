@@ -41,7 +41,8 @@
 - **IDE** (собственный модуль `lazyvim-agent.ide`): то, чего не хватает
   LazyVim, чтобы работать как VS Code, из его же дополнений (extras),
   подобранных и проверенных вместе: поддержка Python, JavaScript, TypeScript,
-  Go, HTML, CSS и других языков, отладчик и тесты.
+  Go, HTML, CSS и других языков, отладчик, тесты, структура файла, липкий
+  заголовок функции, HTTP-клиент и панель баз данных.
 
 Всё это работает поверх того, что для git уже есть в LazyVim: lazygit,
 gitsigns и пикеры Snacks.
@@ -68,7 +69,7 @@ API-ключи не нужны: каждый агент работает чер�
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик, тесты
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик, тесты, инструменты
     { import = "lazyvim-agent.plugins" }, -- агенты, правки вживую, терминал, git
     { import = "plugins" },
   },
@@ -103,6 +104,7 @@ return {
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- только языки
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- только отладчик
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- только тесты
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.tools" },        -- только инструменты
 ```
 
 > **Важно:** не включай одновременно extra LazyVim `ai.sidekick`: его клавиши
@@ -260,6 +262,20 @@ Testing в VS Code. Запускай тест, файл или все тесты
 | `<leader>ts` | панель тестов |
 | `<leader>to` | вывод теста под курсором |
 | `<leader>td` | отладить тест под курсором |
+
+### Инструменты
+
+`lazyvim-agent.ide.tools`: остальное, что в VS Code всегда под рукой.
+
+| Что | Клавиша | Дополнение LazyVim |
+| --- | --- | --- |
+| Липкий заголовок: класс и функция, в которых ты сейчас, закреплены сверху при прокрутке | `<leader>ut` выключает / включает | `ui.treesitter-context` |
+| Структура файла: классы и функции в боковой панели, чтобы переходить к ним | `<leader>cs` | `editor.aerial` |
+| Переименование с предпросмотром: новое имя видно везде, пока печатаешь | `<leader>cr` | `editor.inc-rename` |
+| HTTP-клиент, как Postman: пишешь запросы в файле `.http` и отправляешь их | `<leader>Rs` отправляет запрос под курсором, `<leader>Rb` открывает черновик | `util.rest` |
+| Базы данных: подключиться, смотреть таблицы, выполнять запросы (PostgreSQL, MySQL, SQLite…) | `<leader>D` | `lang.sql` |
+
+Список последних проектов в LazyVim уже был: `<leader>fp`.
 
 ## Клавиши
 
