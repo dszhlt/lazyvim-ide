@@ -41,7 +41,7 @@
 - **IDE** (собственный модуль `lazyvim-agent.ide`): то, чего не хватает
   LazyVim, чтобы работать как VS Code, из его же дополнений (extras),
   подобранных и проверенных вместе: поддержка Python, JavaScript, TypeScript,
-  Go, HTML, CSS и других языков.
+  Go, HTML, CSS и других языков, и отладчик.
 
 Всё это работает поверх того, что для git уже есть в LazyVim: lazygit,
 gitsigns и пикеры Snacks.
@@ -68,7 +68,7 @@ API-ключи не нужны: каждый агент работает чер�
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик
     { import = "lazyvim-agent.plugins" }, -- агенты, правки вживую, терминал, git
     { import = "plugins" },
   },
@@ -80,7 +80,7 @@ require("lazy").setup({
 дополнения LazyVim, а LazyVim хочет, чтобы они шли до твоих плагинов.
 
 Перезапусти Neovim. lazy.nvim установит плагины при первом запуске, а потом
-Mason в фоне поставит языковые серверы и форматтеры (как далеко он дошёл,
+Mason в фоне поставит языковые серверы, отладчики и форматтеры (как далеко он дошёл,
 видно в `:Mason`).
 
 Если нужны только агенты, терминал и git, без IDE, вместо этого создай файл
@@ -101,6 +101,7 @@ return {
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- только терминал
 -- в lua/config/lazy.lua, до { import = "plugins" }
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- только языки
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- только отладчик
 ```
 
 > **Важно:** не включай одновременно extra LazyVim `ai.sidekick`: его клавиши
@@ -219,6 +220,26 @@ Dockerfile. Ошибки и предупреждения видны прямо �
 | `]d` / `[d` | следующая / предыдущая проблема |
 | `<leader>xx` | список всех проблем |
 | `<leader>cp` | Markdown: превью в браузере |
+
+### Отладчик
+
+`lazyvim-agent.ide.debug`: `dap.core` из LazyVim, как Run and Debug в VS Code.
+Поставь точку останова на строку, запусти программу под отладчиком, и она
+остановится там: панели слева показывают переменные, стек вызовов и
+выражения, за которыми ты следишь, а значения видны прямо рядом с кодом.
+Отладчики приходят вместе с языками выше: debugpy для Python, js-debug для
+JavaScript и TypeScript, delve для Go.
+
+| Клавиша | Что делает |
+| --- | --- |
+| `<leader>db` | точка останова на этой строке (ещё раз: убрать) |
+| `<leader>dB` | точка останова с условием |
+| `<leader>dc` | запустить отладку (спросит как: файл, с аргументами…), дальше: продолжить |
+| `<leader>dO` / `<leader>di` / `<leader>do` | шаг через / внутрь / наружу |
+| `<leader>dC` | выполнить до курсора |
+| `<leader>de` | значение того, что под курсором (или выделено) |
+| `<leader>du` | показать / спрятать панели отладчика |
+| `<leader>dt` | остановить |
 
 ## Клавиши
 

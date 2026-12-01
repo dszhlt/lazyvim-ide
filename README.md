@@ -40,7 +40,8 @@ modules of its own:
   `<C-F5>` or ▷ runs just the file you are editing.
 - **IDE** (this repo's `lazyvim-agent.ide`): what LazyVim needs to work like
   VS Code, from its own extras, chosen and checked to work together: language
-  support for Python, JavaScript, TypeScript, Go, HTML, CSS and more.
+  support for Python, JavaScript, TypeScript, Go, HTML, CSS and more, and a
+  debugger.
 
 It sits on top of what LazyVim already has for git: lazygit, gitsigns hunks
 and the Snacks git pickers.
@@ -67,7 +68,7 @@ between LazyVim and your plugins:
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger
     { import = "lazyvim-agent.plugins" }, -- agents, live edits, terminal, git
     { import = "plugins" },
   },
@@ -79,7 +80,7 @@ They go there, not in `lua/plugins/`: the IDE part turns on LazyVim's extras,
 and LazyVim wants its extras before your own plugins.
 
 Restart Neovim. lazy.nvim installs the plugins on the first start, then Mason
-installs the language servers and formatters in the background (`:Mason`
+installs the language servers, debuggers and formatters in the background (`:Mason`
 shows how far it got).
 
 Only the agents, the terminal and git, without the IDE part: create
@@ -100,6 +101,7 @@ To take only one part, import a single file:
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- terminal only
 -- in lua/config/lazy.lua, before { import = "plugins" }
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- languages only
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- debugger only
 ```
 
 > **Note:** don't enable LazyVim's `ai.sidekick` extra at the same time: its
@@ -216,6 +218,26 @@ In those files:
 | `]d` / `[d` | next / previous problem |
 | `<leader>xx` | the problems, in a list |
 | `<leader>cp` | Markdown: preview in the browser |
+
+### Debugger
+
+`lazyvim-agent.ide.debug`: LazyVim's `dap.core`, like VS Code's Run and Debug.
+Put a breakpoint on a line, start the program under the debugger, and it stops
+there: panels on the left show the variables, the call stack and your watches,
+and the values show up next to the code. The languages above bring their
+debuggers: debugpy for Python, js-debug for JavaScript and TypeScript, delve
+for Go.
+
+| Key | Does |
+| --- | --- |
+| `<leader>db` | breakpoint on this line (again: remove it) |
+| `<leader>dB` | breakpoint with a condition |
+| `<leader>dc` | start debugging (it asks how: the file, with arguments…), then continue |
+| `<leader>dO` / `<leader>di` / `<leader>do` | step over / into / out |
+| `<leader>dC` | run to the cursor |
+| `<leader>de` | the value of what is under the cursor (or selected) |
+| `<leader>du` | show / hide the debugger panels |
+| `<leader>dt` | stop |
 
 ## Keymaps
 
