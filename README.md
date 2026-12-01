@@ -1,8 +1,9 @@
-# lazyvim-agent
+# LazyVim IDE
 
-A Cursor-style AI agent panel for [LazyVim](https://www.lazyvim.org), a
-terminal at the bottom like in VS Code, and the git tools to review what the
-agent did.
+[LazyVim](https://www.lazyvim.org) set up as an IDE, the way VS Code and
+Cursor work: language support, a debugger and tests, a Cursor-style AI agent
+panel, a terminal at the bottom with a Run button, and the git tools to review
+what the agent did.
 
 **English** · [Русский](README.ru.md)
 
@@ -10,9 +11,9 @@ agent did.
 <sub>Codex rewrites a paragraph in the right panel, and the same edit shows up inline on the left: removed lines in red above the new ones, with the change size next to the cursor.</sub>
 
 This is mostly not a new plugin. It is a ready, tested set of
-[lazy.nvim](https://github.com/folke/lazy.nvim) specs that wires three
-existing plugins together with keymaps that don't conflict, plus a few small
-modules of its own:
+[lazy.nvim](https://github.com/folke/lazy.nvim) specs that wires existing
+plugins and LazyVim's own extras together with keymaps that don't conflict,
+plus a few small modules of its own:
 
 - **[claudecode.nvim](https://github.com/coder/claudecode.nvim)**: Claude Code
   in a right split (40% wide). It connects to Neovim the same way the VS Code
@@ -69,7 +70,7 @@ between LazyVim and your plugins:
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: languages, debugger, tests, tools
+    { "dszhlt/lazyvim-ide", name = "lazyvim-agent", import = "lazyvim-agent.ide" }, -- languages, debugger, tests, tools
     { import = "lazyvim-agent.plugins" }, -- agents, live edits, terminal, git
     { import = "plugins" },
   },
@@ -78,7 +79,8 @@ require("lazy").setup({
 ```
 
 They go there, not in `lua/plugins/`: the IDE part turns on LazyVim's extras,
-and LazyVim wants its extras before your own plugins.
+and LazyVim wants its extras before your own plugins. `name = "lazyvim-agent"`
+is the plugin's name from before the repo was renamed; its settings use it.
 
 Restart Neovim. lazy.nvim installs the plugins on the first start, then Mason
 installs the language servers, debuggers and formatters in the background (`:Mason`
@@ -89,23 +91,29 @@ Only the agents, the terminal and git, without the IDE part: create
 
 ```lua
 return {
-  { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins" },
+  { "dszhlt/lazyvim-ide", name = "lazyvim-agent", import = "lazyvim-agent.plugins" },
 }
 ```
 
-To take only one part, import a single file:
+To take only some parts, name the plugin once, then import the files you want:
 
 ```lua
 -- in lua/plugins/agent.lua
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.ai" },       -- agents only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.git" },      -- git only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- terminal only
+{ "dszhlt/lazyvim-ide", name = "lazyvim-agent" },
+{ import = "lazyvim-agent.plugins.ai" },       -- agents
+{ import = "lazyvim-agent.plugins.git" },      -- git
+{ import = "lazyvim-agent.plugins.terminal" }, -- terminal
+
 -- in lua/config/lazy.lua, before { import = "plugins" }
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- languages only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- debugger only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- tests only
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.tools" },        -- tools only
+{ "dszhlt/lazyvim-ide", name = "lazyvim-agent" },
+{ import = "lazyvim-agent.ide.lang" },  -- languages
+{ import = "lazyvim-agent.ide.debug" }, -- debugger
+{ import = "lazyvim-agent.ide.test" },  -- tests
+{ import = "lazyvim-agent.ide.tools" }, -- tools
 ```
+
+(lazy.nvim imports one spec's files once per plugin name, so two specs that
+both name the plugin and import would load only the first.)
 
 > **Note:** don't enable LazyVim's `ai.sidekick` extra at the same time: its
 > `<leader>aa`, `<leader>as`, `<leader>ad` and `<leader>af` keys clash with the
@@ -369,9 +377,8 @@ Add a spec for the plugin you want to change. Your values always win over the
 defaults here:
 
 ```lua
+-- in any file in lua/plugins/
 return {
-  { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins" },
-
   -- Claude on the left, 35% wide
   {
     "coder/claudecode.nvim",
@@ -430,9 +437,9 @@ Almost all of the real work is done by
 [coder/claudecode.nvim](https://github.com/coder/claudecode.nvim),
 [folke/sidekick.nvim](https://github.com/folke/sidekick.nvim),
 [sindrets/diffview.nvim](https://github.com/sindrets/diffview.nvim),
-[LazyVim](https://github.com/LazyVim/LazyVim) and its git setup. This repo
-configures them to work together and adds the live-edit view and the terminal
-panel.
+[LazyVim](https://github.com/LazyVim/LazyVim) with its extras and its git
+setup. This repo picks and configures them to work together as an IDE and adds
+the live-edit view and the terminal panel.
 
 ## License
 

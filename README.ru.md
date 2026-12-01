@@ -1,7 +1,8 @@
-# lazyvim-agent
+# LazyVim IDE
 
-Панель ИИ-агента для [LazyVim](https://www.lazyvim.org) в стиле Cursor,
-терминал внизу, как в VS Code, и инструменты git, чтобы проверять, что агент
+[LazyVim](https://www.lazyvim.org), настроенный как IDE, по образцу VS Code и
+Cursor: поддержка языков, отладчик и тесты, панель ИИ-агента в стиле Cursor,
+терминал внизу с кнопкой Run и инструменты git, чтобы проверять, что агент
 сделал.
 
 [English](README.md) · **Русский**
@@ -10,9 +11,10 @@
 <sub>Codex переписывает абзац в панели справа, и та же правка видна слева прямо в коде: удалённые строки красным над новыми, у курсора размер правки.</sub>
 
 По большей части это не новый плагин, а готовый проверенный набор
-спецификаций [lazy.nvim](https://github.com/folke/lazy.nvim). Он связывает три
-существующих плагина, даёт им клавиши, которые не конфликтуют друг с другом, и
-добавляет несколько небольших собственных модулей:
+спецификаций [lazy.nvim](https://github.com/folke/lazy.nvim). Он связывает
+существующие плагины и дополнения самого LazyVim, даёт им клавиши, которые не
+конфликтуют друг с другом, и добавляет несколько небольших собственных
+модулей:
 
 - **[claudecode.nvim](https://github.com/coder/claudecode.nvim)**: Claude Code
   в панели справа (40% ширины). Подключается к Neovim так же, как расширение
@@ -69,7 +71,7 @@ API-ключи не нужны: каждый агент работает чер�
 require("lazy").setup({
   spec = {
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
-    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки, отладчик, тесты, инструменты
+    { "dszhlt/lazyvim-ide", name = "lazyvim-agent", import = "lazyvim-agent.ide" }, -- языки, отладчик, тесты, инструменты
     { import = "lazyvim-agent.plugins" }, -- агенты, правки вживую, терминал, git
     { import = "plugins" },
   },
@@ -79,6 +81,8 @@ require("lazy").setup({
 
 Они ставятся именно туда, а не в `lua/plugins/`: часть IDE включает
 дополнения LazyVim, а LazyVim хочет, чтобы они шли до твоих плагинов.
+`name = "lazyvim-agent"` — имя плагина до переименования репозитория, его
+используют настройки.
 
 Перезапусти Neovim. lazy.nvim установит плагины при первом запуске, а потом
 Mason в фоне поставит языковые серверы, отладчики и форматтеры (как далеко он дошёл,
@@ -89,23 +93,31 @@ Mason в фоне поставит языковые серверы, отладч
 
 ```lua
 return {
-  { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins" },
+  { "dszhlt/lazyvim-ide", name = "lazyvim-agent", import = "lazyvim-agent.plugins" },
 }
 ```
 
-Если нужна только одна часть, подключи один файл:
+Если нужны только некоторые части, назови плагин один раз, а потом подключи
+нужные файлы:
 
 ```lua
 -- в lua/plugins/agent.lua
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.ai" },       -- только агенты
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.git" },      -- только git
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- только терминал
+{ "dszhlt/lazyvim-ide", name = "lazyvim-agent" },
+{ import = "lazyvim-agent.plugins.ai" },       -- агенты
+{ import = "lazyvim-agent.plugins.git" },      -- git
+{ import = "lazyvim-agent.plugins.terminal" }, -- терминал
+
 -- в lua/config/lazy.lua, до { import = "plugins" }
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- только языки
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.debug" },        -- только отладчик
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.test" },         -- только тесты
-{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.tools" },        -- только инструменты
+{ "dszhlt/lazyvim-ide", name = "lazyvim-agent" },
+{ import = "lazyvim-agent.ide.lang" },  -- языки
+{ import = "lazyvim-agent.ide.debug" }, -- отладчик
+{ import = "lazyvim-agent.ide.test" },  -- тесты
+{ import = "lazyvim-agent.ide.tools" }, -- инструменты
 ```
+
+(lazy.nvim подключает файлы одной спецификации один раз на имя плагина, так
+что из двух спецификаций, где у плагина есть имя и import, сработает только
+первая.)
 
 > **Важно:** не включай одновременно extra LazyVim `ai.sidekick`: его клавиши
 > `<leader>aa`, `<leader>as`, `<leader>ad` и `<leader>af` пересекаются с
@@ -374,9 +386,8 @@ Testing в VS Code. Запускай тест, файл или все тесты
 всегда главнее здешних:
 
 ```lua
+-- в любом файле в lua/plugins/
 return {
-  { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins" },
-
   -- Claude слева, 35% ширины
   {
     "coder/claudecode.nvim",
@@ -435,9 +446,9 @@ return {
 [coder/claudecode.nvim](https://github.com/coder/claudecode.nvim),
 [folke/sidekick.nvim](https://github.com/folke/sidekick.nvim),
 [sindrets/diffview.nvim](https://github.com/sindrets/diffview.nvim),
-[LazyVim](https://github.com/LazyVim/LazyVim) и его настройке git. Этот
-репозиторий настраивает их на совместную работу и добавляет показ правок
-вживую и панель терминала.
+[LazyVim](https://github.com/LazyVim/LazyVim) с его дополнениями и
+настройкой git. Этот репозиторий подбирает и настраивает их, чтобы они вместе
+работали как IDE, и добавляет показ правок вживую и панель терминала.
 
 ## Лицензия
 
