@@ -38,6 +38,10 @@
   может быть несколько, во вкладках. `<F5>` или кнопка ▶ запускает там весь
   проект (`npm run dev`, `cargo run`, его `main.py`…), как F5 в VS Code, а
   `<C-F5>` или ▷ запускает только файл, который ты редактируешь.
+- **IDE** (собственный модуль `lazyvim-agent.ide`): то, чего не хватает
+  LazyVim, чтобы работать как VS Code, из его же дополнений (extras),
+  подобранных и проверенных вместе: поддержка Python, JavaScript, TypeScript,
+  Go, HTML, CSS и других языков.
 
 Всё это работает поверх того, что для git уже есть в LazyVim: lazygit,
 gitsigns и пикеры Snacks.
@@ -57,7 +61,30 @@ API-ключи не нужны: каждый агент работает чер�
 
 ## Установка
 
-Создай файл `~/.config/nvim/lua/plugins/agent.lua`:
+Всё сразу, как IDE: в `~/.config/nvim/lua/config/lazy.lua` добавь две строки
+между LazyVim и своими плагинами:
+
+```lua
+require("lazy").setup({
+  spec = {
+    { "LazyVim/LazyVim", import = "lazyvim.plugins" },
+    { "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide" }, -- IDE: языки
+    { import = "lazyvim-agent.plugins" }, -- агенты, правки вживую, терминал, git
+    { import = "plugins" },
+  },
+  -- … остальное как было
+})
+```
+
+Они ставятся именно туда, а не в `lua/plugins/`: часть IDE включает
+дополнения LazyVim, а LazyVim хочет, чтобы они шли до твоих плагинов.
+
+Перезапусти Neovim. lazy.nvim установит плагины при первом запуске, а потом
+Mason в фоне поставит языковые серверы и форматтеры (как далеко он дошёл,
+видно в `:Mason`).
+
+Если нужны только агенты, терминал и git, без IDE, вместо этого создай файл
+`~/.config/nvim/lua/plugins/agent.lua`:
 
 ```lua
 return {
@@ -65,14 +92,15 @@ return {
 }
 ```
 
-Перезапусти Neovim, lazy.nvim сам всё установит при первом запуске.
-
 Если нужна только одна часть, подключи один файл:
 
 ```lua
+-- в lua/plugins/agent.lua
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.ai" },       -- только агенты
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.git" },      -- только git
 { "dszhlt/lazyvim-agent", import = "lazyvim-agent.plugins.terminal" }, -- только терминал
+-- в lua/config/lazy.lua, до { import = "plugins" }
+{ "dszhlt/lazyvim-agent", import = "lazyvim-agent.ide.lang" },         -- только языки
 ```
 
 > **Важно:** не включай одновременно extra LazyVim `ai.sidekick`: его клавиши
@@ -162,6 +190,35 @@ C, C++, Java, Ruby, PHP и Perl (HTML открывается в браузере
 исполняемый скрипт со строкой `#!` запускается как есть). Для Python берётся
 `.venv` проекта или `uv`, если они есть. Как добавить язык или поменять
 команду, смотри в [Настройке](#настройка).
+
+## IDE
+
+Сам по себе LazyVim подсвечивает код, но не понимает его: нет ошибок прямо
+при наборе, нет перехода к определению. Часть IDE включает это через
+[дополнения LazyVim](https://www.lazyvim.org/extras), те же, что в
+`:LazyExtras`, подобранные и проверенные, чтобы работать вместе друг с другом
+и с панелями отсюда. Каждая часть лежит в своём файле, и её можно подключить
+отдельно (смотри [Установку](#установка)).
+
+### Языки
+
+`lazyvim-agent.ide.lang`: Python (pyright и ruff), JavaScript и TypeScript
+(vtsls, ESLint и Prettier), Go, HTML, CSS, JSON, YAML, TOML, Markdown и
+Dockerfile. Ошибки и предупреждения видны прямо в коде, пока печатаешь,
+автодополнение знает типы твоего кода, а файл форматируется при сохранении. В
+этих файлах:
+
+| Клавиша | Что делает |
+| --- | --- |
+| `gd` | перейти к определению |
+| `gr` | где это используется |
+| `K` | документация к тому, что под курсором |
+| `<leader>cr` | переименовать везде |
+| `<leader>ca` | быстрые исправления и рефакторинг |
+| `<leader>cf` | отформатировать файл |
+| `]d` / `[d` | следующая / предыдущая проблема |
+| `<leader>xx` | список всех проблем |
+| `<leader>cp` | Markdown: превью в браузере |
 
 ## Клавиши
 
